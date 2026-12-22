@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Gamberge!">
+<title>Gamberge!</title>
+<rect width="512" height="512" fill="#ffffff"/>
+<rect x="4" y="4" width="504" height="504" fill="none" stroke="#111111" stroke-width="8"/>
+<g fill="#111111" transform="translate(98.8900 369.7147) scale(0.316754 -0.316754)">
+<path d="M711 392H419V267H585C581 226 571 201 549 175C513 131 457 105 400 105C278 105 192 211 192 361C192 518 268 613 396 613C448 613 492 598 525 569C546 551 557 534 570 496H711C693 647 571 741 395 741C185 741 42 586 42 359C42 138 186 -23 383 -23C481 -23 547 12 603 94L621 -2H711Z" transform="translate(0 0)"/>
+<path d="M262 726H112V516L153 207H220L262 516ZM262 146H112V0H262Z" transform="translate(688 0)"/>
+</g></svg>
