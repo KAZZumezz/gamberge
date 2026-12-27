@@ -1,0 +1,111 @@
+---
+import { getImage, Image } from 'astro:assets';
+import { render } from 'astro:content';
+import Titre from '../../components/Titre.astro';
+import Base from '../../layouts/Base.astro';
+import { lirePublications, type Publication } from '../../contenu';
+import { largeurs, lien, mesures, motLePlusLarge, TITRE_FICHE } from '../../outils';
+
+export async function getStaticPaths() {
+  const publications = await lirePublications();
+  return publications.map((publication) => ({
+    params: { slug: publication.slug },
+    props: { publication },
+  }));
+}
+
+const { publication: p } = Astro.props as { publication: Publication };
+const { Content, headings } = await render(p.entree);
+const long = p.texte?.place === 'long';
+// Le titre « Notes », ajouté au-dessus des notes de bas de page, n'est pas un intertitre du texte.
+const intertitres = headings.filter((h) => h.depth === 2 && h.slug !== 'footnote-label');
+const sommaire = long && intertitres.length >= 2 ? intertitres : [];
+
+const alt = `Couverture de ${p.titre}`;
+// JPEG : le format le mieux accepté par les aperçus de liens. Sans couverture, Base.astro met le logo.
+const partage = p.couverture && (await getImage({
+  src: p.couverture,
+  format: 'jpg',
+  width: Math.min(p.couverture.width, 900),
+}));
+
+const dateLisible = p.date
+  ?.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  .replace(/^1 /, '1er ');
+---
+
+<Base
+  titre={p.titre}
+  description={p.description}
+  image={partage && {
+    src: partage.src,
+    largeur: Number(partage.attributes.width),
+    hauteur: Number(partage.attributes.height),
+    alt,
+  }}
+>
+  <article>
+    <div class:list={['fiche', { 'sans-couverture': !p.couverture }]}>
+      {p.couverture && (
+        <div class="fiche-couverture" style={mesures(p.couverture)}>
+          <Image
+            src={p.couverture}
+            alt={alt}
+            widths={largeurs(p.couverture, [360, 480, 720, 900])}
+            sizes="(min-width: 700px) 36vw, 90vw"
+            loading="eager"
+          />
+        </div>
+      )}
+      <div class="fiche-texte">
+        <h1 style={motLePlusLarge(p.titre, TITRE_FICHE.espacement)}><Titre texte={p.titre} reglage={TITRE_FICHE} /></h1>
+        <div class="fiche-infos">
+          <p class="fiche-auteur">{p.auteur}</p>
+          {p.genre && <p class="fiche-detail">{p.genre}</p>}
+          {p.date && <p class="fiche-detail"><time datetime={p.date.toISOString().slice(0, 10)}>{dateLisible}</time></p>}
+          {p.pdf && !p.couverture && <p class="fiche-pdf"><a class="souligne" href={p.pdf}>Lire le PDF</a></p>}
+        </div>
+        {p.resume && <p class="fiche-resume">{p.resume}</p>}
+        {p.texte?.place === 'court' && <div class="prose"><Content /></div>}
+        {p.pdf && !long && <p class="fiche-pdf"><a class="souligne" href={p.pdf}>Lire le PDF</a></p>}
+        {/* En bas de la couverture : l'accès au texte s'il est plus bas, sinon le retour à la liste. */}
+        {!long && <p class="fiche-retour"><a class="souligne" href={lien('/')}>Toutes les publications</a></p>}
+        {long && p.couverture && (
+          <p class="fiche-retour liens">
+            <a class="souligne" href="#texte">Lire le texte</a>
+            {p.pdf && <a class="souligne" href={p.pdf}>Lire le PDF</a>}
+          </p>
+        )}
+      </div>
+    </div>
+
+    {long && (
+      <section class="lecture" id="texte" aria-label="Texte">
+        {/* Le sommaire est écrit deux fois ; la feuille de style n'en affiche qu'un selon la largeur de l'écran. */}
+        {sommaire.length > 0 && (
+          <Fragment>
+            <details class="sommaire sommaire-replie">
+              <summary>Sommaire</summary>
+              <nav aria-label="Sommaire">
+                <ul role="list">
+                  {sommaire.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+                </ul>
+              </nav>
+            </details>
+            <nav class="sommaire sommaire-colonne" aria-labelledby="titre-sommaire">
+              <h2 id="titre-sommaire">Sommaire</h2>
+              <ul role="list">
+                {sommaire.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+              </ul>
+            </nav>
+          </Fragment>
+        )}
+        <div class="lecture-texte prose"><Content /></div>
+        <p class="lecture-fin liens">
+          {p.pdf && <a class="souligne" href={p.pdf}>Lire le PDF</a>}
+          <a class="souligne" href={lien('/')}>Toutes les publications</a>
+        </p>
+      </section>
+    )}
+  </article>
+</Base>

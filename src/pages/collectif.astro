@@ -1,0 +1,13 @@
+---
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { lireCollectif } from '../contenu';
+
+const { Content } = await render(await lireCollectif());
+---
+
+<Base titre="Le collectif">
+  <div class="collectif prose">
+    <Content />
+  </div>
+</Base>
