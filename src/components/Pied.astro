@@ -1,0 +1,18 @@
+---
+import { lireEmail } from '../contenu';
+
+const email = await lireEmail();
+---
+
+<footer class="cadre pied">
+  <section class="contact" id="contact" aria-labelledby="titre-contact">
+    <h2 id="titre-contact">Contact</h2>
+    <div class="contact-texte">
+      <p>Écrire au collectif</p>
+      {email
+        ? <p><a class="souligne" href={`mailto:${email}`}>Par e-mail</a></p>
+        : <p>Adresse e-mail à venir</p>}
+    </div>
+  </section>
+  <p class="credit">Site : <a href="https://imtanization.com/work">im_tan</a></p>
+</footer>

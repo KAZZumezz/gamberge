@@ -1,0 +1,98 @@
+---
+import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/libre-caslon-condensed';
+// Italiques des textes longs : le navigateur ne les télécharge que si la page en contient.
+import '@fontsource-variable/instrument-sans/wght-italic.css';
+import '@fontsource-variable/libre-caslon-condensed/wght-italic.css';
+import '../styles/site.css';
+import favicon from '../../logos/logo-light.svg?url&no-inline';
+import logo from '../../logos/logo-light.png';
+import Bandeau from '../components/Bandeau.astro';
+import Entete from '../components/Entete.astro';
+import Pied from '../components/Pied.astro';
+import { lireCollectif } from '../contenu';
+import { premierePhrase } from '../outils';
+
+interface Props {
+  /** Titre de la page ; absent sur l'accueil. */
+  titre?: string;
+  /** Par défaut : la première phrase de textes/collectif.md. */
+  description?: string;
+  /** Image de partage ; par défaut, le logo. */
+  image?: { src: string; largeur: number; hauteur: number; alt: string };
+}
+
+const { titre } = Astro.props;
+const titreComplet = titre ? `${titre} | Gamberge!` : 'Gamberge!';
+const description = Astro.props.description ?? premierePhrase((await lireCollectif()).body);
+const image = Astro.props.image ?? { src: logo.src, largeur: logo.width, hauteur: logo.height, alt: 'Gamberge!' };
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titreComplet}</title>
+    <meta name="description" content={description} />
+    <meta property="og:site_name" content="Gamberge!" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:title" content={titre ?? 'Gamberge!'} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site).href} />
+    <meta property="og:image" content={new URL(image.src, Astro.site).href} />
+    <meta property="og:image:width" content={String(image.largeur)} />
+    <meta property="og:image:height" content={String(image.hauteur)} />
+    <meta property="og:image:alt" content={image.alt} />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+
+    {/* Choisit le mode clair ou sombre avant le premier affichage, pour éviter un flash. */}
+    <script is:inline>
+      (() => {
+        const racine = document.documentElement;
+        const systeme = matchMedia('(prefers-color-scheme: dark)');
+        const lireChoix = () => {
+          try { return localStorage.getItem('theme'); } catch { return null; }
+        };
+        const appliquer = () => {
+          const choix = lireChoix();
+          racine.dataset.theme =
+            choix === 'dark' || choix === 'light' ? choix : systeme.matches ? 'dark' : 'light';
+          nommerBouton();
+        };
+        const nommerBouton = () => {
+          document
+            .querySelector('[data-bascule-theme]')
+            ?.setAttribute('aria-label', `Passer en mode ${racine.dataset.theme === 'dark' ? 'clair' : 'sombre'}`);
+        };
+
+        racine.classList.add('js');
+        appliquer();
+        document.addEventListener('DOMContentLoaded', nommerBouton);
+        systeme.addEventListener('change', appliquer);
+        // Retour arrière vers une page gardée en mémoire, ou changement dans un autre onglet.
+        addEventListener('pageshow', (e) => { if (e.persisted) appliquer(); });
+        addEventListener('storage', appliquer);
+
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('[data-bascule-theme]')) return;
+          const nouveau = racine.dataset.theme === 'dark' ? 'light' : 'dark';
+          racine.dataset.theme = nouveau;
+          nommerBouton();
+          try { localStorage.setItem('theme', nouveau); } catch { /* stockage bloqué : le choix vaut pour cette page */ }
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="evitement" href="#contenu">Aller au contenu</a>
+    <Entete />
+    <Bandeau />
+    <main class="cadre" id="contenu" tabindex="-1">
+      <slot />
+    </main>
+    <Pied />
+  </body>
+</html>

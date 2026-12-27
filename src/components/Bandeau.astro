@@ -1,0 +1,150 @@
+---
+// Bande sous l'en-tête : les titres des publications défilent de droite à gauche.
+// La même série de titres est répétée. L'animation avance d'une série exactement, puis recommence :
+// le raccord ne se voit pas. Tout se calcule ici, donc la bande défile aussi sans JavaScript.
+import { lirePublications } from '../contenu';
+import { BANDEAU, largeurMot, lien } from '../outils';
+
+const publications = (await lirePublications()).slice(0, BANDEAU.maximum);
+
+// Largeur d'une série, en pixels.
+const largeur = publications.reduce(
+  (total, p) => total + (largeurMot(p.titre.normalize('NFC'), BANDEAU.espacement) + BANDEAU.vide) * BANDEAU.taille,
+  0,
+);
+// De quoi couvrir l'écran avec 10 % de réserve, plus la série qui sort à gauche, plus une autre pour
+// le décalage que le navigateur peut ajouter sans JavaScript, quand un titre reçoit le focus.
+const series = publications.length ? Math.ceil((BANDEAU.ecran * 1.1) / largeur) + 2 : 0;
+const duree = (largeur / BANDEAU.vitesse).toFixed(2);
+---
+
+{publications.length > 0 && (
+  <section class="bandeau" aria-label="Publications" data-bandeau style={`--series: ${series}; --duree: ${duree}s`}>
+    <div class="bandeau-fenetre">
+      <div class="bandeau-piste">
+        {Array.from({ length: series }, (_, i) => (
+          <ul class="bandeau-serie" role="list" aria-hidden={i > 0 ? 'true' : undefined}>
+            {publications.map((p) => (
+              <li><a href={lien(`/publications/${p.slug}/`)} tabindex={i > 0 ? -1 : undefined}>{p.titre}</a></li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+    <button class="bandeau-bouton avec-js" type="button" aria-label="Arrêter le défilement">
+      <svg class="icone-pause" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+        <path d="M11.5 8V24M20.5 8V24"/>
+      </svg>
+      <svg class="icone-lecture" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 7.5V24.5L24.5 16Z"/>
+      </svg>
+    </button>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const bandeau = document.querySelector('[data-bandeau]');
+      const fenetre = bandeau.querySelector('.bandeau-fenetre');
+      const piste = bandeau.querySelector('.bandeau-piste');
+      const serie = bandeau.querySelector('.bandeau-serie');
+      const bouton = bandeau.querySelector('.bandeau-bouton');
+
+      // ── Arrêter / reprendre ──
+      // Les pauses sont dans la feuille de style : ici, on pose seulement les attributs.
+      const montrer = (arrete) => {
+        bandeau.toggleAttribute('data-arrete', arrete);
+        bouton.setAttribute('aria-label', arrete ? 'Reprendre le défilement' : 'Arrêter le défilement');
+      };
+      const appliquer = () => {
+        try { montrer(localStorage.getItem('bandeau') === 'arrete'); } catch { /* stockage bloqué */ }
+      };
+      appliquer();
+      // Retour arrière vers une page gardée en mémoire, ou changement dans un autre onglet.
+      addEventListener('pageshow', (e) => { if (e.persisted) appliquer(); });
+      addEventListener('storage', appliquer);
+      bouton.addEventListener('click', () => {
+        const arrete = !bandeau.hasAttribute('data-arrete');
+        montrer(arrete);
+        try {
+          if (arrete) localStorage.setItem('bandeau', 'arrete');
+          else localStorage.removeItem('bandeau');
+        } catch { /* stockage bloqué : le choix vaut pour cette page */ }
+      });
+
+      // ── Déplacer à la main ──
+      // Absente si l'appareil demande moins d'animations : la bande est alors une simple zone à défiler.
+      const animation = () => piste.getAnimations()[0];
+
+      /** Place l'animation à tant de pixels du début de la série ; au-delà des bouts, on boucle. */
+      const placer = (a, pixels) => {
+        const largeur = serie.getBoundingClientRect().width;
+        const position = ((pixels % largeur) + largeur) % largeur;
+        a.currentTime = (position / largeur) * a.effect.getComputedTiming().duration;
+      };
+      const decaler = (pixels) => {
+        const a = animation();
+        if (!a) {
+          fenetre.scrollLeft -= pixels;
+          return;
+        }
+        const { duration } = a.effect.getComputedTiming();
+        placer(a, ((a.currentTime ?? 0) / duration) * serie.getBoundingClientRect().width - pixels);
+      };
+
+      const SEUIL = 5; // En dessous, c'est un clic et non un glissement.
+      let pointeur = null;
+      let depart = 0;
+      let dernier = 0;
+      let glisse = false;
+
+      const lacher = (e) => {
+        if (e.pointerId !== pointeur) return;
+        pointeur = null;
+        bandeau.removeAttribute('data-saisi');
+      };
+      fenetre.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        pointeur = e.pointerId;
+        depart = dernier = e.clientX;
+        glisse = false;
+        bandeau.setAttribute('data-saisi', '');
+      });
+      // Sur la fenêtre du navigateur, pour suivre le pointeur même s'il sort de la bande.
+      addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pointeur) return;
+        if (e.pointerType === 'mouse' && !(e.buttons & 1)) return lacher(e);
+        if (!glisse && Math.abs(e.clientX - depart) <= SEUIL) return;
+        glisse = true;
+        decaler(e.clientX - dernier);
+        dernier = e.clientX;
+      });
+      addEventListener('pointerup', lacher);
+      addEventListener('pointercancel', lacher);
+      fenetre.addEventListener('dragstart', (e) => e.preventDefault());
+      // Le clic qui termine un glissement n'ouvre pas le lien. La touche Entrée (detail = 0) marche toujours.
+      fenetre.addEventListener('click', (e) => {
+        if (glisse && e.detail !== 0) e.preventDefault();
+        glisse = false;
+      }, true);
+
+      // Pavé tactile : seul le mouvement horizontal déplace la bande, le vertical fait défiler la page.
+      fenetre.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !animation()) return;
+        e.preventDefault();
+        decaler(-e.deltaX * (e.deltaMode === 1 ? 16 : 1));
+      }, { passive: false });
+
+      // ── Clavier ── Un titre qui reçoit le focus hors de l'écran revient au début de la bande.
+      fenetre.addEventListener('focusin', (e) => {
+        const a = animation();
+        if (!a || !e.target.matches(':focus-visible')) return;
+        const titre = e.target.getBoundingClientRect();
+        const zone = fenetre.getBoundingClientRect();
+        if (titre.left >= zone.left && titre.right <= zone.right) return;
+        // Même vide à gauche que pour le tout premier titre.
+        const vide = serie.querySelector('a').getBoundingClientRect().left - serie.getBoundingClientRect().left;
+        placer(a, titre.left - piste.getBoundingClientRect().left - vide);
+      });
+    })();
+  </script>
+)}

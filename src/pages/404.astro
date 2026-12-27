@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import { lien } from '../outils';
+---
+
+<Base titre="Page introuvable">
+  <div class="introuvable">
+    <h1>Page introuvable</h1>
+    <p>Cette page n’existe pas ou n’existe plus.</p>
+    <p><a class="souligne" href={lien('/')}>Retour à l’accueil</a></p>
+  </div>
+</Base>

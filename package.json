@@ -1,0 +1,17 @@
+{
+  "name": "gamberge",
+  "description": "Site officiel du collectif Gamberge!",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "^0.5.1",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource-variable/libre-caslon-condensed": "^6.0.0",
+    "astro": "^7.5.3"
+  }
+}

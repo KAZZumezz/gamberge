@@ -1,0 +1,115 @@
+---
+import { Image } from 'astro:assets';
+import Titre from '../components/Titre.astro';
+import Base from '../layouts/Base.astro';
+import { GENRES, lirePublications } from '../contenu';
+import { largeurs, lien, mesures, motLePlusLarge, raccourcir, slug, TITRE_CARTE } from '../outils';
+
+const publications = await lirePublications();
+const filtres = [{ nom: 'Toutes', cle: '' }, ...GENRES.map((nom) => ({ nom, cle: slug(nom) }))];
+
+// Sur grand écran, à partir de 4 publications : titre et filtres sur une ligne, puis quatre cartes par rangée.
+// En dessous, quatre colonnes laisseraient la droite vide : titre et filtres restent à gauche de deux colonnes.
+// On compte toutes les publications, pas celles du filtre : la page ne change pas de forme quand on filtre.
+const quatreColonnes = publications.length >= 4;
+
+// Largeur affichée des couvertures, pour que le navigateur choisisse la bonne taille d'image.
+const tailles = `(min-width: 1000px) ${quatreColonnes ? 22 : 31}vw, 46vw`;
+// Couvertures visibles dès l'arrivée sur la page : elles se chargent sans attendre.
+const visibles = quatreColonnes ? 4 : 3;
+
+// Sans couverture, la carte montre le début du texte. On en donne un peu plus que le cadre n'en contient :
+// la feuille de style coupe après la dernière ligne entière. Seul un poème garde ses lignes vides.
+const extrait = (texte: string, genre?: string) =>
+  raccourcir(genre === 'Poésie' ? texte : texte.replace(/\n+/g, '\n'), 800);
+---
+
+<Base>
+  <div class={quatreColonnes ? 'accueil-large' : 'accueil-cote'}>
+    <div class="titre-filtres">
+      <h1>Publications</h1>
+
+      <div class="filtres avec-js" role="group" aria-label="Filtrer par genre">
+        {filtres.map(({ nom, cle }) => (
+          <button type="button" data-filtre={cle} aria-pressed={cle === '' ? 'true' : 'false'}>{nom}</button>
+        ))}
+      </div>
+    </div>
+
+    <div>
+      <ul class="grille" role="list">
+        {publications.map((p, i) => (
+          <li data-genre={p.genre ? slug(p.genre) : undefined}>
+            <a class="carte" href={lien(`/publications/${p.slug}/`)}>
+              {p.couverture ? (
+                <span class="carte-couverture" style={mesures(p.couverture)}>
+                  <Image
+                    src={p.couverture}
+                    alt={`Couverture de ${p.titre}`}
+                    widths={largeurs(p.couverture, [180, 320, 480, 640, 860])}
+                    sizes={tailles}
+                    loading={i < visibles ? 'eager' : 'lazy'}
+                  />
+                </span>
+              ) : (
+                <span class="carte-couverture carte-extrait" aria-hidden="true">
+                  <span>{extrait(p.texte!.seul, p.genre)}</span>
+                </span>
+              )}
+              <h2 style={motLePlusLarge(p.titre, TITRE_CARTE.espacement)}><Titre texte={p.titre} reglage={TITRE_CARTE} /></h2>
+              <p>{p.auteur}</p>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p class="aucune" role="status"></p>
+    </div>
+  </div>
+
+  <script is:inline>
+    (() => {
+      const boutons = [...document.querySelectorAll('[data-filtre]')];
+      const cartes = [...document.querySelectorAll('.grille > li')];
+      const message = document.querySelector('.aucune');
+
+      // Un genre inconnu dans l'adresse équivaut à « Toutes ».
+      const genreDeLAdresse = () => {
+        const genre = new URLSearchParams(location.search).get('genre') ?? '';
+        return boutons.some((b) => b.dataset.filtre === genre) ? genre : '';
+      };
+
+      const afficher = () => {
+        const genre = genreDeLAdresse();
+        for (const b of boutons) {
+          const actif = b.dataset.filtre === genre;
+          b.setAttribute('aria-pressed', String(actif));
+          if (actif) {
+            // Petit écran : amène le bouton choisi au milieu de la bande, sans bouger la page.
+            const bande = b.parentElement;
+            const zone = bande.getBoundingClientRect();
+            const place = b.getBoundingClientRect();
+            bande.scrollLeft += place.left + place.width / 2 - (zone.left + zone.width / 2);
+          }
+        }
+        for (const c of cartes) c.hidden = genre !== '' && c.dataset.genre !== genre;
+        message.textContent = cartes.some((c) => !c.hidden)
+          ? ''
+          : 'Aucune publication dans cette catégorie pour le moment.';
+      };
+
+      for (const b of boutons) {
+        b.addEventListener('click', () => {
+          if (b.dataset.filtre === genreDeLAdresse()) return;
+          const adresse = new URL(location.href);
+          adresse.hash = '';
+          if (b.dataset.filtre) adresse.searchParams.set('genre', b.dataset.filtre);
+          else adresse.searchParams.delete('genre');
+          history.pushState(null, '', adresse);
+          afficher();
+        });
+      }
+      addEventListener('popstate', afficher);
+      afficher();
+    })();
+  </script>
+</Base>

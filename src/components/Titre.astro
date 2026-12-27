@@ -1,0 +1,11 @@
+---
+// Titre d'une publication. La feuille de style le réduit pour que son mot le plus large tienne.
+// Seuls les mots trop larges même à la taille minimale sont marqués : eux seuls peuvent être
+// coupés par un trait d'union.
+import { largeurMot, morceaux, type TITRE_CARTE } from '../outils';
+
+const { texte, reglage } = Astro.props as { texte: string; reglage: typeof TITRE_CARTE };
+const tropLarge = (mot: string) => largeurMot(mot, reglage.espacement) > reglage.motMax;
+---
+
+{morceaux(texte).map((m) => (tropLarge(m) ? <span class="mot-long">{m}</span> : m))}
